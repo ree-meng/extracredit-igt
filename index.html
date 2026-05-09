@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Iowa Gambling Task (Offline)</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #eef2f3; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .container { background: white; padding: 40px; border-radius: 20px; box-shadow: 0 15px 35px rgba(0,0,0,0.1); text-align: center; max-width: 700px; width: 90%; }
+        
+        /* Intro Screen */
+        h1 { color: #2c3e50; }
+        .intro-text { color: #7f8c8d; line-height: 1.6; margin-bottom: 30px; }
+        input { padding: 12px; font-size: 16px; border: 2px solid #ddd; border-radius: 8px; width: 250px; outline: none; transition: border 0.3s; }
+        input:focus { border-color: #3498db; }
+        button { background-color: #3498db; color: white; border: none; padding: 12px 40px; font-size: 18px; border-radius: 8px; cursor: pointer; margin-top: 20px; transition: 0.3s; }
+        button:hover { background-color: #2980b9; transform: translateY(-2px); }
+
+        /* Game Screen */
+        .deck-container { display: flex; justify-content: space-around; margin: 40px 0; }
+        .deck { width: 120px; height: 170px; background: linear-gradient(145deg, #2c3e50, #34495e); color: white; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 45px; font-weight: bold; cursor: pointer; transition: 0.2s; box-shadow: 0 8px 15px rgba(0,0,0,0.2); user-select: none; }
+        .deck:hover { transform: translateY(-8px); filter: brightness(1.2); }
+        .deck:active { transform: scale(0.95); }
+        
+        .stats { font-size: 22px; margin-bottom: 10px; color: #2c3e50; }
+        #balance { font-weight: 800; color: #27ae60; }
+        #feedback { height: 50px; font-size: 20px; font-weight: bold; margin: 15px 0; }
+        .trial-info { color: #95a5a6; font-size: 14px; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+    <div id="intro-screen" class="container">
+        <h1>Decision Making Task</h1>
+        <p class="intro-text">
+            You will see four decks of cards on the screen (A, B, C, and D). <br>
+            Each time you click a deck, you will win some money, but you may also lose some money. <br>
+            <strong>Your goal is to maximize your profit.</strong><br>
+            The task ends after 100 trials or if you run out of money.
+        </p>
+        <input type="text" id="participant-id" placeholder="Enter Participant ID">
+        <br>
+        <button onclick="startGame()">Begin Task</button>
+    </div>
+
+    <div id="game-screen" class="container hidden">
+        <div class="stats">Current Balance: $<span id="balance">2000</span></div>
+        <div id="feedback"></div>
+        <div class="deck-container">
+            <div class="deck" onclick="playTurn('A')">A</div>
+            <div class="deck" onclick="playTurn('B')">B</div>
+            <div class="deck" onclick="playTurn('C')">C</div>
+            <div class="deck" onclick="playTurn('D')">D</div>
+        </div>
+        <div class="trial-info">Trial: <span id="trial-count">0</span> / 100</div>
+    </div>
+
+    <div id="end-screen" class="container hidden">
+        <h2 id="end-message">Task Complete</h2>
+        <p class="stats">Final Balance: $<span id="final-balance">0</span></p>
+        <button onclick="location.reload()">Restart</button>
+    </div>
+
+    <script>
+        let game = {
+            id: "",
+            balance: 2000,
+            trial: 0,
+            counters: { A: 0, B: 0, C: 0, D: 0 }
+        };
+
+        // Standard IGT Payoff Logic
+        const schedules = {
+            A: { win: 100, losses: [0, 0, -150, 0, -300, 0, -200, 0, -250, -350] },
+            B: { win: 100, losses: [0, 0, 0, 0, 0, 0, 0, 0, -1250, 0] },
+            C: { win: 50,  losses: [0, -50, 0, -50, 0, -25, 0, -75, 0, -50] },
+            D: { win: 50,  losses: [0, 0, 0, 0, 0, 0, 0, 0, 0, -250] }
+        };
+
+        function startGame() {
+            const input = document.getElementById('participant-id').value.trim();
+            game.id = input || "GUEST_" + Math.floor(Math.random()*1000);
+            
+            document.getElementById('intro-screen').classList.add('hidden');
+            document.getElementById('game-screen').classList.remove('hidden');
+        }
+
+        function playTurn(deck) {
+            if (game.trial >= 100 || game.balance <= 0) return;
+
+            const win = schedules[deck].win;
+            const loss = schedules[deck].losses[game.counters[deck] % 10];
+            const net = win + loss;
+
+            game.balance += net;
+            game.trial++;
+            game.counters[deck]++;
+
+            // Update UI
+            document.getElementById('balance').innerText = game.balance;
+            document.getElementById('trial-count').innerText = game.trial;
+            
+            const feedback = document.getElementById('feedback');
+            feedback.innerHTML = `<span style="color: #27ae60;">+ $${win}</span>` + 
+                                 (loss < 0 ? ` <span style="color: #e74c3c;">| - $${Math.abs(loss)}</span>` : "");
+
+            // Check for game over
+            if (game.balance <= 0) {
+                endGame("Bankruptcy! You have no more credits.");
+            } else if (game.trial >= 100) {
+                endGame("Task completed. Well done!");
+            }
+        }
+
+        function endGame(msg) {
+            document.getElementById('game-screen').classList.add('hidden');
+            document.getElementById('end-screen').classList.remove('hidden');
+            document.getElementById('end-message').innerText = msg;
+            document.getElementById('final-balance').innerText = game.balance;
+        }
+    </script>
+</body>
+</html>
